@@ -122,7 +122,6 @@ def test_gateway_outage_is_not_reported_as_success(monkeypatch, app):
     assert not ok
 
 
-@pytest.mark.xfail(strict=True, reason='DF-026: صفحه گواهی با is_completed صادر می‌کند، استعلام با completed_at')
 def test_issued_certificate_is_verifiable_even_without_completed_at(app, client):
     """گواهی که صفحه‌اش صادر شده باید در استعلام تأیید شود."""
     import re
@@ -139,16 +138,14 @@ def test_issued_certificate_is_verifiable_even_without_completed_at(app, client)
     assert 'تایید شد' in body
 
 
-@pytest.mark.xfail(strict=True, reason='DF-027: ابطال با تکمیل مجدد یک جلسه لغو می‌شود')
 def test_revocation_not_overridden_by_recompleting_one_lesson(app, client):
-    """ابطال توسط ادمین نباید با انجام دوباره یک جلسه بی‌اثر شود."""
+    """ابطال توسط ادمین نباید با انجام دوباره یک جلسه (مسیر واقعی POST) بی‌اثر شود."""
     import re
     from blueprints.admin_content import certificate_revoke
     cid = _course(app, slug='audit-revoke-redo')
     eid = _enroll_complete(app, cid)
     login(client, 'demo@test.ir', 'demo123')
     code = re.search(r'CRT-[0-9A-F]{12}', client.get(f'/certificate/{cid}').get_data(as_text=True)).group(0)
-    client.get('/auth/logout')
     with app.app_context():
         lessons = [l.id for l in db.session.get(Course, cid).lessons]
         adm = User(name='adm', email='adm-redo@x.ir', phone='09121119995', role='admin', is_active=True)
@@ -157,15 +154,47 @@ def test_revocation_not_overridden_by_recompleting_one_lesson(app, client):
         with app.test_request_context(method='POST'):
             g.user = adm
             certificate_revoke(eid)
-        # دانشجو فقط آخرین جلسه را دوباره کامل می‌کند (مسیر واقعی)
-        en = db.session.get(Enrollment, eid)
-        en.save_progress(lessons[:-1] + [lessons[-1]])
-        en.completed_at = utcnow_safe()
-        db.session.commit()
+        progress_after_revoke = db.session.get(Enrollment, eid).progress_list()
+    # DF-028: پیشرفت دانشجو پس از ابطال حذف نمی‌شود
+    assert progress_after_revoke == sorted(lessons)
+    # دانشجو آخرین جلسه را دوباره کامل می‌کند (مسیر واقعی)
+    client.post(f'/learn/{cid}/complete/{lessons[-1]}', data={'_csrf_token': _csrf(client), 'action': 'complete'})
+    with app.app_context():
+        assert db.session.get(Enrollment, eid).completed_at is None
+    client.get('/auth/logout')
     body = client.post('/verify-certificate', data={'_csrf_token': _csrf(client), 'code': code}).get_data(as_text=True)
     assert 'باطل شده' in body
+    assert 'تایید شد' not in body
 
 
 def utcnow_safe():
     from models import utcnow
     return utcnow()
+
+
+def test_revoked_certificate_is_listed_and_can_be_reinstated(app, client):
+    """ابطال نباید گواهی را از فهرست ادمین پنهان کند؛ بازگردانی باید استعلام را دوباره معتبر کند."""
+    import re
+    from blueprints.admin_content import certificate_revoke, certificate_reinstate
+    from admin_queries import certificate_rows
+    cid = _course(app, slug='audit-reinstate')
+    eid = _enroll_complete(app, cid)
+    login(client, 'demo@test.ir', 'demo123')
+    code = re.search(r'CRT-[0-9A-F]{12}', client.get(f'/certificate/{cid}').get_data(as_text=True)).group(0)
+    client.get('/auth/logout')
+    with app.app_context():
+        adm = User(name='adm', email='adm-reinst@x.ir', phone='09121119994', role='admin', is_active=True)
+        db.session.add(adm)
+        db.session.commit()
+        with app.test_request_context(method='POST'):
+            g.user = adm
+            certificate_revoke(eid)
+        rows = {r['id']: r for r in certificate_rows()}
+        assert rows[eid]['revoked'] is True
+        with app.test_request_context(method='POST'):
+            g.user = adm
+            certificate_reinstate(eid)
+        en = db.session.get(Enrollment, eid)
+        assert en.revoked_at is None and en.is_completed
+    body = client.post('/verify-certificate', data={'_csrf_token': _csrf(client), 'code': code}).get_data(as_text=True)
+    assert 'تایید شد' in body

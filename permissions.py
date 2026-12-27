@@ -46,7 +46,7 @@ _map('manage_courses',
      'admin.assignments', 'admin.assignment_new', 'admin.assignment_delete',
      'admin.submissions', 'admin.submission_grade', 'admin.lesson_questions',
      'admin.lesson_question_answer', 'admin.certificates',
-     'admin.certificate_revoke', 'admin.products_admin',
+     'admin.certificate_revoke', 'admin.certificate_reinstate', 'admin.products_admin',
      'admin.product_admin_edit', 'admin.product_admin_delete',
      'admin.course_students_export')
 _map(('manage_courses', 'manage_bundles'),

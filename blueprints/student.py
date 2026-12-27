@@ -397,7 +397,7 @@ def complete_lesson(course_id, lesson_id):
     else:
         abort(400)
     enrollment.save_progress(sorted(done))
-    if enrollment.percent >= 100 and not enrollment.completed_at:
+    if enrollment.percent >= 100 and not enrollment.completed_at and not enrollment.is_revoked:
         enrollment.completed_at = utcnow()
     from gamification import award_points, record_streak
     record_streak(g.user)

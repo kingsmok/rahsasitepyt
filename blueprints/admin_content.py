@@ -204,21 +204,39 @@ def certificates():
 @admin_bp.route('/certificates/<int:eid>/revoke', methods=['POST'])
 @admin_required
 def certificate_revoke(eid):
-    """لغو گواهی — ثبت تاریخ ابطال، حذف completed_at و ریست پیشرفت کامل"""
+    """ابطال گواهی — ثبت تاریخ ابطال و حذف completed_at.
+
+    پیشرفت درسی حذف نمی‌شود (داده کاربر)؛ ابطال با revoked_at مانع صدور و استعلام
+    معتبر می‌شود تا ادمین صراحتاً آن را پس بگیرد.
+    """
     from models import Enrollment, utcnow
     e = db.get_or_404(Enrollment, eid)
     e.completed_at = None
     e.revoked_at = utcnow()
     audit('certificate_revoke', f'enrollment #{e.id}')
-    if e.progress:
-        prog = e.progress_list()
-        if prog:
-            prog.pop()
-            e.save_progress(prog)
     from models import Notification
     Notification.notify(e.user_id, 'گواهی شما لغو شد ⚠️',
                         'گواهینامه دوره توسط مدیریت باطل گردید. در صورت اعتراض با پشتیبانی تماس بگیرید.', '⚠️')
     commit(success='گواهی با موفقیت باطل شد.', category='warning')
+    return redirect(url_for('admin.certificates'))
+
+
+@admin_bp.route('/certificates/<int:eid>/reinstate', methods=['POST'])
+@admin_required
+def certificate_reinstate(eid):
+    """بازگردانی گواهی ابطال‌شده (برای اشتباه ادمین). پیشرفت دست‌نخورده است."""
+    from models import Enrollment, Notification, utcnow
+    e = db.get_or_404(Enrollment, eid)
+    if not e.is_revoked:
+        commit(success='این گواهی باطل نیست.', category='info')
+        return redirect(url_for('admin.certificates'))
+    e.revoked_at = None
+    if e.percent >= 100 and not e.completed_at:
+        e.completed_at = utcnow()
+    audit('certificate_reinstate', f'enrollment #{e.id}')
+    Notification.notify(e.user_id, 'گواهی شما بازگردانده شد ✅',
+                        'ابطال گواهینامه دوره توسط مدیریت برگردانده شد.', '✅')
+    commit(success='گواهی بازگردانده شد.')
     return redirect(url_for('admin.certificates'))
 
 

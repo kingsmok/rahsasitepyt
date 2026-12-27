@@ -1175,7 +1175,7 @@ def create_app():
         elif p in ('/auth/register', '/auth/phone-send') and request.method == 'POST':
             if not _rate_limit(10, 300):
                 return 'درخواست بیش از حد — کمی صبر کنید.', 429
-        elif p == '/verify-certificate' and request.method == 'POST':
+        elif p == '/verify-certificate' and (request.method == 'POST' or request.args.get('code')):
             # استعلام عمومی هر بار روی همهٔ گواهی‌ها HMAC می‌سازد؛ بدون سقف،
             # حلقهٔ حدس‌زنی کد یا فشار بر دیتابیس ممکن است.
             if not _rate_limit(30, 300):

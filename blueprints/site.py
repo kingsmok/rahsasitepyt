@@ -863,8 +863,10 @@ def verify_certificate():
     """استعلام عمومی گواهی — با کد رهگیری"""
     result = None
     code = ''
-    if request.method == 'POST':
-        code = request.form.get('code', '').strip().upper()
+    # کد از فرم (POST) یا از پارامتر ?code= که QR گواهی به آن اشاره می‌کند
+    _raw = request.form.get('code', '') if request.method == 'POST' else request.args.get('code', '')
+    if request.method == 'POST' or _raw:
+        code = (_raw or '').strip().upper()
         from models import Enrollment
         if not code.startswith('CRT-'):
             code = 'CRT-' + code

@@ -96,6 +96,15 @@ MAX_FAILS = 5
 LOCK_MINUTES = 15
 
 
+def _mask_email(email):
+    """ماسک ایمیل برای لاگ: ab***@domain — بدون افشای نشانی کامل (DF-022)."""
+    email = (email or '').strip()
+    if '@' not in email:
+        return '***'
+    local, _, domain = email.partition('@')
+    return (local[:2] + '***') + '@' + domain
+
+
 def _client_ip():
     # هدر X-Forwarded-For فقط پشت پراکسی مورداعتماد خوانده می‌شود؛ در غیر این
     # صورت مهاجم می‌تواند IP را جعل و محدودیت تلاش ورود را دور بزند.
@@ -224,7 +233,7 @@ def login():
             # ضد Enumeration: پیام همان «رمز اشتباه» — عدم افشای وجود حساب غیرفعال
             flash('ایمیل یا رمز عبور اشتباه است.', 'error')
             import logging as _lg
-            _lg.getLogger('academy.auth').info(f'login blocked: حساب غیرفعال ({email})')
+            _lg.getLogger('academy.auth').info('login blocked: حساب غیرفعال (%s)', _mask_email(email))
         else:
             session.permanent = bool(request.form.get('remember'))
             if not user.session_token:

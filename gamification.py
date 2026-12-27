@@ -175,10 +175,15 @@ def wallet_bonus(user, amount, detail):
 
 
 def make_referral_code(user):
-    import random
-    code = ''.join(random.choices('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', k=8))
+    # secrets (نه random): کد معرف پاداش دارد و نباید از روی نمونه‌های قبلی پیش‌بینی شود.
+    import secrets
+    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+    def _new():
+        return ''.join(secrets.choice(alphabet) for _ in range(8))
+    code = _new()
     from models import User
     while User.query.filter_by(referral_code=code).first():
-        code = ''.join(random.choices('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', k=8))
+        code = _new()
     user.referral_code = code
     return code

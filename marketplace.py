@@ -20,6 +20,7 @@ from flask import (Blueprint, render_template, request, redirect, url_for,
 from models import db, Course, Product, Setting
 from jdates import jdate_num
 from ext_models import MarketSyncLog, MarketOrder
+from validators import log_exc as _lexc
 
 market_bp = Blueprint('market', __name__)
 

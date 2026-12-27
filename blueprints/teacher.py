@@ -304,7 +304,18 @@ def grade(sid):
     sub = db.get_or_404(AssignmentSubmission, sid)
     if not _can_manage_course(sub.assignment.course):
         abort(403)
-    sub.score = request.form.get('score', 0, type=int)
+    # نمره باید عدد صحیح در بازهٔ [0, max_score] باشد؛ ورودی نامعتبر نباید بی‌صدا ۰ شود
+    back = safe_referrer(url_for('teacher.assignments'))
+    try:
+        score = int(str(request.form.get('score', '')).strip())
+    except (TypeError, ValueError):
+        flash('نمره باید عدد صحیح باشد.', 'error')
+        return redirect(back)
+    max_score = sub.assignment.max_score or 100
+    if not (0 <= score <= max_score):
+        flash(f'نمره باید بین ۰ و {max_score} باشد.', 'error')
+        return redirect(back)
+    sub.score = score
     sub.feedback = request.form.get('feedback', '').strip()
     sub.status = 'graded'
     sub.graded_at = utcnow()
@@ -313,7 +324,7 @@ def grade(sid):
                         '📌', url_for('features.assignment_view', aid=sub.assignment_id))
     db.session.commit()
     flash('نمره ثبت و به دانشجو اعلان شد. ✅', 'success')
-    return redirect(safe_referrer(url_for('teacher.assignments')))
+    return redirect(back)
 
 
 @teacher_bp.route('/questions')

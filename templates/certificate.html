@@ -20,6 +20,7 @@
       <p class="c-text">اعطا می‌شود؛ زیرا با موفقیت دوره</p>
       <div class="c-course">«<span>{{ course.title }}</span>»</div>
       <p class="c-text">را به مدت {{ fa(course.duration_hours) }} ساعت آموزش گذرانده و تمام جلسات آن را با موفقیت تکمیل کرده است.</p>
+      {% if site.certificate_text %}<p class="c-text">{{ site.certificate_text }}</p>{% endif %}
       <div class="c-meta">تاریخ صدور: {{ enrollment.completed_at|jdate if enrollment.completed_at else utcnow()|jdate }} — میانگین امتیاز دوره: ⭐ {{ fa(course.rating) if course.rating else '—' }} از ۵</div>
     </div>
     <div class="c-foot">

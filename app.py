@@ -87,6 +87,38 @@ class _SkipBootDDL(Exception):
     """علامت داخلی: از ساخت جدول‌ها هنگام بوت صرف‌نظر شد (MySQL نصب‌شده)."""
 
 
+def _lesson_file_allowed(lesson, user):
+    """آیا کاربر اجازهٔ دریافت فایل این درس را دارد؟
+
+    همان قیدهای ``student.lesson_stream`` را اعمال می‌کند تا مسیر ایستای
+    ``/uploads/lessons/...`` از آن‌ها عبور نکند (دور زدن دسترسی/انتشار/قفل اقساط).
+    """
+    from datetime import timedelta
+    from models import CourseTeacher, Enrollment, utcnow
+    from blueprints.student import _installment_locked
+    course = lesson.section.course if lesson.section else None
+    if course is None:
+        return False
+    if user.is_admin or course.teacher_id == user.id:
+        return True
+    if user.role == 'teacher' and CourseTeacher.query.filter_by(
+            course_id=course.id, teacher_id=user.id).first():
+        return True
+    enrollment = Enrollment.query.filter_by(user_id=user.id, course_id=course.id).first()
+    if enrollment is None:
+        return False
+    now = utcnow()
+    if course.access_days and course.access_days > 0:
+        if now > (enrollment.created_at + timedelta(days=course.access_days)).replace(tzinfo=None):
+            return False
+    if lesson.release_days and lesson.release_days > 0 and not lesson.is_free:
+        if now < (enrollment.created_at + timedelta(days=lesson.release_days)).replace(tzinfo=None):
+            return False
+    if _installment_locked(enrollment, lesson):
+        return False
+    return True
+
+
 def create_app():
     app = Flask(__name__)
     # قابلیت‌های نمایشی به‌صورت پیش‌فرض خاموش‌اند و در production هرگز فعال
@@ -1534,10 +1566,8 @@ def create_app():
                     _fname = _rel.split('/')[-1]
                     # جستجو با نام فایل — مسیر ذخیره‌شده ممکن است قدیمی/جدید باشد
                     _les_all = _L.query.filter(_L.file_url.like('%/' + _fname)).all()
-                    if _les_all and (g.user.is_admin or any(
-                            _En.query.filter_by(user_id=g.user.id,
-                                                course_id=_l.section.course_id).first()
-                            for _l in _les_all)):
+                    # همان قیدهای مسیر استریم (پایان دسترسی، انتشار تدریجی، قفل اقساطی)
+                    if any(_lesson_file_allowed(_l, g.user) for _l in _les_all):
                         return None
                 elif _folder == 'proofs':
                     _fname = _rel.split('/')[-1]

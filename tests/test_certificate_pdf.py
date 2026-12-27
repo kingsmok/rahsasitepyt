@@ -114,3 +114,20 @@ def test_pdf_builder_produces_valid_document_with_long_persian_title():
         site_name='آکادمی', certificate_text='متن تستی', sign_text='مدیر')
     assert data.startswith(b'%PDF') and data.rstrip().endswith(b'%%EOF')
     assert len(data) > 2000
+
+
+def test_revoked_verification_does_not_leak_holder_or_course(app, client):
+    """گواهی باطل‌شده فقط وضعیت را نشان می‌دهد؛ نام دارنده و دوره نباید برای ناشناس فاش شوند."""
+    ids = _seed(app)
+    code = _code(app, ids)
+    with app.app_context():
+        en = db.session.get(Enrollment, ids['eid'])
+        en.completed_at = None
+        en.revoked_at = utcnow()
+        holder = db.session.get(User, en.user_id).name
+        course_title = db.session.get(Course, ids['cid']).title
+        db.session.commit()
+    body = client.get(f'/verify-certificate?code={code}').get_data(as_text=True)
+    assert 'باطل شده' in body
+    assert holder not in body, 'نام دارنده گواهی باطل‌شده در صفحهٔ عمومی فاش شده است'
+    assert course_title not in body, 'عنوان دوره گواهی باطل‌شده در صفحهٔ عمومی فاش شده است'

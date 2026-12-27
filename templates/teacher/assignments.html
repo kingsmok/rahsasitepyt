@@ -9,6 +9,7 @@
   </div>
   {% if s.text %}<p style="font-size:13px;background:var(--bg-2);padding:10px;border-radius:10px">{{ s.text[:300] }}</p>{% endif %}
   {% if s.file %}<a class="btn btn-ghost btn-sm" href="/uploads/submissions/{{ s.file }}" target="_blank">📎 فایل</a>{% endif %}
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('teacher.assignment_export', aid=s.assignment_id) }}">⬇️ دانلود همه پاسخ‌های این تکلیف (ZIP)</a>
   {% if s.status == 'graded' %}<div style="margin-top:8px;font-size:13px">نمره: <b>{{ fa(s.score) }}</b>{% if s.feedback %} — {{ s.feedback }}{% endif %}</div>{% endif %}
   {% if s.status == 'submitted' %}
   <form method="post" action="{{ url_for('teacher.grade', sid=s.id) }}" class="flex gap-1 mt-2">

@@ -478,3 +478,48 @@ def meeting_delete(mid):
     db.session.commit()
     flash('زمان مشاوره حذف شد.', 'info')
     return redirect(url_for('teacher.meetings'))
+
+
+@teacher_bp.route('/assignments/<int:aid>/export.zip')
+def assignment_export(aid):
+    """دانلود همهٔ پاسخ‌های یک تکلیف در یک ZIP (متن + فایل هر دانش‌آموز).
+
+    دسترسی: فقط مدرسِ همان دوره یا ادمین. فایل‌ها فقط از پوشهٔ خصوصی
+    «submissions» خوانده می‌شوند و نام فایل داخل ZIP با basename امن می‌شود.
+    """
+    import io, os, re, zipfile
+    from flask import Response
+    from models import Assignment, AssignmentSubmission
+    r = _teacher_required()
+    if r:
+        return r
+    assignment = db.session.get(Assignment, aid)
+    if assignment is None:
+        abort(404)
+    if assignment.course_id not in _managed_course_ids():
+        abort(403)
+    from uploads_helper import uploads_dir
+    base = uploads_dir('submissions')
+    subs = AssignmentSubmission.query.filter_by(assignment_id=aid)\
+        .order_by(AssignmentSubmission.user_id).all()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        for sub in subs:
+            folder = f"student_{sub.user_id}"
+            index = [f"دانشجو: {sub.user.name if sub.user else ''}",
+                     f"وضعیت: {sub.status}",
+                     f"نمره: {sub.score if sub.score is not None else '—'} از {assignment.max_score}",
+                     f"ارسال: {sub.created_at}"]
+            z.writestr(f"{folder}/index.txt", "\n".join(index))
+            if sub.text:
+                z.writestr(f"{folder}/text.txt", sub.text)
+            if sub.file:
+                name = os.path.basename(sub.file)
+                path = os.path.join(base, name)
+                if name and os.path.isfile(path):
+                    z.write(path, f"{folder}/{re.sub(r'[^A-Za-z0-9._-]', '_', name)}")
+    safe_title = re.sub(r'[^A-Za-z0-9_-]', '_', f"assignment_{aid}")
+    resp = Response(buf.getvalue(), mimetype='application/zip')
+    resp.headers['Content-Disposition'] = f'attachment; filename="{safe_title}.zip"'
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp

@@ -397,7 +397,7 @@ def complete_lesson(course_id, lesson_id):
     else:
         abort(400)
     enrollment.save_progress(sorted(done))
-    if enrollment.percent >= 100 and not enrollment.completed_at:
+    if enrollment.percent >= 100 and not enrollment.completed_at and not enrollment.is_revoked:
         enrollment.completed_at = utcnow()
     from gamification import award_points, record_streak
     record_streak(g.user)
@@ -421,11 +421,19 @@ def certificate(course_id):
         return r
     course = db.get_or_404(Course, course_id)
     enrollment = Enrollment.query.filter_by(user_id=g.user.id, course_id=course.id).first_or_404()
+    if enrollment.is_revoked:
+        flash('این گواهینامه توسط مدیریت باطل شده است.', 'error')
+        return redirect(url_for('student.my_courses'))
     if not enrollment.is_completed:
         flash('برای دریافت گواهینامه باید تمام جلسات دوره را کامل کنید.', 'error')
         return redirect(url_for('student.learn', course_id=course.id))
     from models import certificate_code
     code = certificate_code(course.slug, g.user.email, enrollment.id)
+    from certificate_pdf import certificate_verify_url, qr_svg_bytes
+    import base64
+    _base = (g.settings.get('base_url') or request.host_url or '').strip()
+    _qr_uri = 'data:image/svg+xml;base64,' + base64.b64encode(
+        qr_svg_bytes(certificate_verify_url(_base, code))).decode('ascii')
     try:
         from models import Notification
         already = Notification.query.filter_by(
@@ -441,7 +449,44 @@ def certificate(course_id):
             db.session.commit()
     except Exception:
         _lexc('blueprints/student.py')
-    return render_template('certificate.html', course=course, enrollment=enrollment, code=code)
+    return render_template('certificate.html', course=course, enrollment=enrollment, code=code,
+                           qr_svg_uri=_qr_uri)
+
+
+@student_bp.route('/certificate/<int:course_id>/pdf')
+def certificate_pdf(course_id):
+    """دانلود PDF گواهی با QR استعلام زنده (فقط گواهی فعال و کامل)."""
+    r = _login_required()
+    if r:
+        return r
+    from flask import Response, abort
+    course = db.get_or_404(Course, course_id)
+    enrollment = Enrollment.query.filter_by(user_id=g.user.id, course_id=course.id).first_or_404()
+    if enrollment.is_revoked:
+        abort(403)
+    if not enrollment.is_completed:
+        flash('برای دریافت گواهینامه باید تمام جلسات دوره را کامل کنید.', 'error')
+        return redirect(url_for('student.learn', course_id=course.id))
+    from models import certificate_code, utcnow
+    from certificate_pdf import build_certificate_pdf, certificate_verify_url
+    from jdates import jdate
+    code = certificate_code(course.slug, g.user.email, enrollment.id)
+    base = (g.settings.get('base_url') or request.host_url or '').strip()
+    pdf = build_certificate_pdf(
+        holder_name=g.user.name or '',
+        course_title=course.title or '',
+        teacher_name=course.teacher.name if course.teacher else '',
+        issued_label=jdate(enrollment.completed_at or utcnow()),
+        code=code,
+        verify_url=certificate_verify_url(base, code),
+        site_name=g.settings.get('site_name') or 'آکادمی آنلاین',
+        certificate_text=g.settings.get('certificate_text') or '',
+        sign_text=g.settings.get('certificate_sign') or '',
+    )
+    resp = Response(pdf, mimetype='application/pdf')
+    resp.headers['Content-Disposition'] = f'attachment; filename="{code}.pdf"'
+    resp.headers['Cache-Control'] = 'private, no-store, max-age=0'
+    return resp
 @student_bp.route('/dashboard/favorites')
 def favorites():
     r = _login_required()

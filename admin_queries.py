@@ -389,13 +389,14 @@ def certificate_rows(*, limit: int = 500):
     rows = db.session.execute(
         select(Enrollment).options(
             selectinload(Enrollment.user), selectinload(Enrollment.course))
-        .where(Enrollment.completed_at.isnot(None))
-        .order_by(Enrollment.completed_at.desc()).limit(limit)).scalars().all()
+        .where((Enrollment.completed_at.isnot(None)) | (Enrollment.revoked_at.isnot(None)))
+        .order_by(Enrollment.completed_at.desc(), Enrollment.revoked_at.desc()).limit(limit)).scalars().all()
     return [{
         'id': e.id,
         'user': e.user.name if e.user else '—',
         'course': e.course.title if e.course else '—',
-        'date': e.completed_at,
+        'revoked': e.is_revoked,
+        'date': e.revoked_at if e.is_revoked else e.completed_at,
         'code': certificate_code(e.course.slug, e.user.email, e.id)
         if (e.course and e.user) else '—',
         'enroll': e,

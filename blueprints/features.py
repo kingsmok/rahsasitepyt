@@ -252,7 +252,11 @@ def assignment_view(aid):
         if sub:
             sub.text = text or sub.text
             sub.file = fname or sub.file
+            # ارسال مجدد پس از نمره: نمرهٔ قبلی برای نسخهٔ جدید معتبر نیست؛ مدرس باید دوباره نمره دهد.
+            # متن و فایل قبلی حذف نمی‌شوند.
             sub.status = 'submitted'
+            sub.score = None
+            sub.graded_at = None
         else:
             sub = AssignmentSubmission(assignment_id=aid, user_id=g.user.id,
                                        text=text, file=fname)

@@ -863,16 +863,18 @@ def verify_certificate():
     """استعلام عمومی گواهی — با کد رهگیری"""
     result = None
     code = ''
-    if request.method == 'POST':
-        code = request.form.get('code', '').strip().upper()
+    # کد از فرم (POST) یا از پارامتر ?code= که QR گواهی به آن اشاره می‌کند
+    _raw = request.form.get('code', '') if request.method == 'POST' else request.args.get('code', '')
+    if request.method == 'POST' or _raw:
+        code = (_raw or '').strip().upper()
         from models import Enrollment
         if not code.startswith('CRT-'):
             code = 'CRT-' + code
         # جستجو در گواهی‌های صادرشده — هم کد جدید (MD5) و هم کد قدیمی (SHA-1)
         from models import (certificate_code, certificate_code_legacy_md5,
                             certificate_code_legacy_sha1)
-        # ابتدا بررسی گواهی‌های معتبر فعال
-        for e in Enrollment.query.filter(Enrollment.completed_at.isnot(None)).all():
+        # یک معیار واحد با صدور گواهی: is_completed؛ ابطال بر همه‌چیز تقدم دارد
+        for e in Enrollment.query.all():
             c = e.course
             if not c or not e.user:
                 continue
@@ -882,26 +884,15 @@ def verify_certificate():
                 certificate_code_legacy_md5(c.slug, e.user.email, e.id),
                 certificate_code_legacy_sha1(c.slug, e.user.email, e.id),
             }
-            if code in accepted:
+            if code not in accepted:
+                continue
+            if e.is_revoked:
                 result = {'code': cert_code, 'user': e.user.name, 'course': c.title,
-                          'date': e.completed_at, 'valid': True, 'revoked': False}
-                break
-        # اگر در گواهی‌های فعال نبود، بررسی گواهی‌های باطل‌شده
-        if not result:
-            for e in Enrollment.query.filter(Enrollment.revoked_at.isnot(None)).all():
-                c = e.course
-                if not c or not e.user:
-                    continue
-                cert_code = certificate_code(c.slug, e.user.email, e.id)
-                accepted = {
-                    cert_code,
-                    certificate_code_legacy_md5(c.slug, e.user.email, e.id),
-                    certificate_code_legacy_sha1(c.slug, e.user.email, e.id),
-                }
-                if code in accepted:
-                    result = {'code': cert_code, 'user': e.user.name, 'course': c.title,
-                              'date': e.revoked_at, 'valid': False, 'revoked': True}
-                    break
+                          'date': e.revoked_at, 'valid': False, 'revoked': True}
+            elif e.is_completed:
+                result = {'code': cert_code, 'user': e.user.name, 'course': c.title,
+                          'date': e.completed_at or e.updated_at, 'valid': True, 'revoked': False}
+            break
         if not result:
             result = {'code': code, 'valid': False, 'revoked': False}
     g.seo['title'] = 'استعلام گواهینامه — آکادمی آنلاین'

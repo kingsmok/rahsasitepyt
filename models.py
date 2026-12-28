@@ -709,7 +709,7 @@ class Enrollment(db.Model):
 
     @property
     def percent(self):
-        if self.completed_at:
+        if self.completed_at and not self.is_revoked:
             return 100
         # گارد دفاعی: رکوردهای قدیمی که دوره‌شان در دیتابیس نصب‌های قبلی
         # بدون cascade حذف شده بود (Enrollment یتیم) نباید باعث خطای 500 شوند.
@@ -721,7 +721,17 @@ class Enrollment(db.Model):
         return round(len(self.progress_list()) * 100 / total)
 
     @property
+    def is_revoked(self):
+        return self.revoked_at is not None
+
+    @property
     def is_completed(self):
+        """تنها معیار صدور و استعلام گواهی (DF-026).
+
+        گواهی ابطال‌شده هیچ‌گاه کامل محسوب نمی‌شود تا ادمین آن را پس بگیرد (DF-027).
+        """
+        if self.is_revoked:
+            return False
         return bool(self.completed_at) or self.percent >= 100
 
     @property
